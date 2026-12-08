@@ -257,7 +257,7 @@ jobs:
       - uses: actions/checkout@v4
 
       - name: Scan with ast-guard
-        uses: ErenYeager1836/ast-guard@v1
+        uses: ErenYeager1836/ast-guard@main # no tagged release yet; pin to a commit SHA or release tag once one exists
         with:
           target: '.'
           format: 'sarif'
@@ -298,7 +298,7 @@ Add `ast-guard` to your project's `.pre-commit-config.yaml`:
 ```yaml
 repos:
   - repo: https://github.com/ErenYeager1836/ast-guard
-    rev: v0.1.0  # Use release tag or commit SHA
+    rev: main  # no tagged release yet; pin to a commit SHA or release tag once one exists
     hooks:
       - id: ast-guard
         args: ["--fail-on", "HIGH"]
