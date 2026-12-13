@@ -1,6 +1,8 @@
 # ast-guard
 
 [![CI](https://github.com/ErenYeager1836/ast-guard/actions/workflows/ci.yml/badge.svg)](https://github.com/ErenYeager1836/ast-guard/actions/workflows/ci.yml)
+[![PyPI](https://img.shields.io/pypi/v/ast-guard)](https://pypi.org/project/ast-guard/)
+[![Downloads](https://img.shields.io/pypi/dm/ast-guard)](https://pypistats.org/packages/ast-guard)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Python: 3.10+](https://img.shields.io/badge/python-3.10+-blue.svg)](https://www.python.org/)
 [![Zero Dependencies](https://img.shields.io/badge/dependencies-0%20runtime-brightgreen.svg)](pyproject.toml)
@@ -104,8 +106,17 @@ In technical AppSec interviews, a common question is: *"Why can't you just scan 
 
 ## Installation
 
-> [!NOTE]
-> `ast-guard` is not published to PyPI. Install from source or via git URL as shown below.
+### From PyPI
+
+```bash
+pip install ast-guard
+```
+
+Or run it without installing it into your environment:
+
+```bash
+pipx run ast-guard --help
+```
 
 ### From Source
 Clone the repository and install locally:
@@ -280,7 +291,7 @@ jobs:
           python-version: "3.11"
       - name: Scan Codebase & Export SARIF
         run: |
-          pip install git+https://github.com/ErenYeager1836/ast-guard.git
+          pip install ast-guard
           ast-guard . --sarif results.sarif --fail-on HIGH
       - name: Upload to GitHub Code Scanning
         uses: github/codeql-action/upload-sarif@v3
