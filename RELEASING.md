@@ -29,6 +29,11 @@ token is stored in GitHub.
    git push origin vX.Y.Z
    ```
 
+You can also create the tag from the GitHub web UI: *Releases > Draft a new
+release*, type a new tag such as `vX.Y.Z` targeting `main`, and publish. The
+workflow then attaches the built files to that release instead of creating a
+new one.
+
 The workflow refuses to publish if the tag, `pyproject.toml` and
 `__version__` disagree. It builds the sdist and wheel, runs
 `twine check`, installs the wheel into a clean venv and runs
