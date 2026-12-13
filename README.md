@@ -118,6 +118,14 @@ Or run it without installing it into your environment:
 pipx run ast-guard --help
 ```
 
+### Docker
+
+```bash
+docker run --rm -u "$(id -u):$(id -g)" -v "$PWD:/src" ghcr.io/erenyeager1836/ast-guard . --sarif results.sarif
+```
+
+The image runs as an unprivileged user (`-u` above lets it write the SARIF file into your directory) and is published for `linux/amd64` and `linux/arm64`.
+
 ### From Source
 Clone the repository and install locally:
 
