@@ -3,6 +3,8 @@
 [![CI](https://github.com/ErenYeager1836/ast-guard/actions/workflows/ci.yml/badge.svg)](https://github.com/ErenYeager1836/ast-guard/actions/workflows/ci.yml)
 [![PyPI](https://img.shields.io/pypi/v/ast-guard)](https://pypi.org/project/ast-guard/)
 [![Downloads](https://img.shields.io/pypi/dm/ast-guard)](https://pypistats.org/packages/ast-guard)
+[![Dependent repos](https://img.shields.io/librariesio/dependent-repos/pypi/ast-guard)](https://libraries.io/pypi/ast-guard/usage)
+[![Dependent packages](https://img.shields.io/librariesio/dependents/pypi/ast-guard)](https://libraries.io/pypi/ast-guard/dependents)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Python: 3.10+](https://img.shields.io/badge/python-3.10+-blue.svg)](https://www.python.org/)
 [![Zero Dependencies](https://img.shields.io/badge/dependencies-0%20runtime-brightgreen.svg)](pyproject.toml)
