@@ -105,10 +105,14 @@ class Finding:
     message: str
     remediation: str
     location: Location
+    # Stable identity across scans: survives line shifts and edits elsewhere
+    # in the file. Set by the engine; see ScannerEngine._assign_fingerprints.
+    fingerprint: str = ""
 
     def to_dict(self) -> Dict[str, Any]:
         return {
             "rule_id": self.rule_id,
+            "fingerprint": self.fingerprint,
             "rule_name": self.rule_name,
             "cwe_id": self.cwe_id,
             "owasp_category": self.owasp_category,
@@ -146,6 +150,7 @@ class ScanResult:
     findings: List[Finding] = field(default_factory=list)
     errors: List[ScanError] = field(default_factory=list)
     suppressed_count: int = 0
+    baselined_count: int = 0
 
     @property
     def critical_count(self) -> int:
@@ -182,6 +187,7 @@ class ScanResult:
                 "low": self.low_count,
                 "info": self.info_count,
                 "suppressed": self.suppressed_count,
+                "baselined": self.baselined_count,
                 "errors": len(self.errors),
             },
             "findings": [f.to_dict() for f in self.findings],

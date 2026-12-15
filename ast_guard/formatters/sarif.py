@@ -17,6 +17,24 @@ from ast_guard.models import Finding, ScanResult, Severity
 from ast_guard.rules import RuleRegistry, get_default_registry
 
 
+# Key under result.partialFingerprints. Versioned so the scheme can change
+# without old baselines silently matching the wrong findings.
+FINGERPRINT_KEY = "astGuard/v1"
+
+# GitHub code scanning reads rule.properties["security-severity"] (a CVSS-like
+# score) to label alerts critical/high/medium/low; without it every security
+# alert shows up with the same generic severity.
+SECURITY_SEVERITY = {
+    Severity.CRITICAL: "9.5",
+    Severity.HIGH: "8.0",
+    Severity.MEDIUM: "5.5",
+    Severity.LOW: "3.0",
+    Severity.INFO: "0.0",
+}
+
+PRECISION = {"HIGH": "high", "MEDIUM": "medium", "LOW": "low"}
+
+
 def severity_to_sarif_level(severity: Severity) -> str:
     """
     Maps internal Severity enum to SARIF result levels:
@@ -57,18 +75,23 @@ def generate_sarif_rules(registry: RuleRegistry) -> List[Dict[str, Any]]:
                     rule.cwe_id.lower(),
                     rule.owasp_category.split(":")[0].lower(),
                 ],
-                "precision": "high",
+                "precision": PRECISION.get(rule.default_confidence.value, "medium"),
                 "problem.severity": "error" if rule.default_severity in {Severity.CRITICAL, Severity.HIGH} else "warning",
+                "security-severity": SECURITY_SEVERITY[rule.default_severity],
             },
+            "defaultConfiguration": {"level": severity_to_sarif_level(rule.default_severity)},
         })
     return rules_data
 
 
-def finding_to_sarif_result(finding: Finding, base_path: Path) -> Dict[str, Any]:
+def finding_to_sarif_result(
+    finding: Finding, base_path: Path, rule_severity: Dict[str, Severity] | None = None
+) -> Dict[str, Any]:
     """
     Converts an ast-guard Finding into a SARIF result item.
     Converts absolute file paths to relative URIs when inside base_path.
     """
+    rule_severity = rule_severity or {}
     try:
         rel_path = Path(finding.location.file_path).relative_to(base_path).as_posix()
     except Exception:
@@ -93,7 +116,7 @@ def finding_to_sarif_result(finding: Finding, base_path: Path) -> Dict[str, Any]
             "text": finding.location.code_snippet
         }
 
-    return {
+    sarif_result: Dict[str, Any] = {
         "ruleId": finding.rule_id,
         "level": severity_to_sarif_level(finding.severity),
         "message": {
@@ -111,6 +134,13 @@ def finding_to_sarif_result(finding: Finding, base_path: Path) -> Dict[str, Any]
             }
         ],
     }
+    if finding.fingerprint:
+        sarif_result["partialFingerprints"] = {FINGERPRINT_KEY: finding.fingerprint}
+    if finding.severity != rule_severity.get(finding.rule_id, finding.severity):
+        # Rules can raise or lower severity per finding; say so explicitly
+        # because consumers otherwise only see the rule's default score.
+        sarif_result["properties"] = {"security-severity": SECURITY_SEVERITY[finding.severity]}
+    return sarif_result
 
 
 def format_sarif(result: ScanResult, registry: RuleRegistry | None = None, indent: int = 2) -> str:
@@ -124,6 +154,7 @@ def format_sarif(result: ScanResult, registry: RuleRegistry | None = None, inden
     except Exception:
         base_path = Path.cwd()
 
+    defaults = {r.rule_id: r.default_severity for r in reg.get_all_rules()}
     sarif_doc: Dict[str, Any] = {
         "$schema": "https://raw.githubusercontent.com/oasis-tcs/sarif-spec/master/Schemata/sarif-schema-2.1.0.json",
         "version": "2.1.0",
@@ -137,7 +168,7 @@ def format_sarif(result: ScanResult, registry: RuleRegistry | None = None, inden
                         "rules": generate_sarif_rules(reg),
                     }
                 },
-                "results": [finding_to_sarif_result(f, base_path) for f in result.findings],
+                "results": [finding_to_sarif_result(f, base_path, defaults) for f in result.findings],
             }
         ],
     }

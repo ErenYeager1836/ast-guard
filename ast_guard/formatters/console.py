@@ -114,6 +114,7 @@ def format_console(result: ScanResult, no_color: bool = False) -> str:
         f"{Colors.YELLOW}Medium: {result.medium_count}{Colors.RESET}, "
         f"{Colors.CYAN}Low: {result.low_count}{Colors.RESET})  |  "
         f"Suppressed: {result.suppressed_count}"
+        + (f"  |  In baseline: {result.baselined_count}" if result.baselined_count else "")
     )
     output.append(f"{Colors.BOLD}------------------------------------------------------------{Colors.RESET}")
 

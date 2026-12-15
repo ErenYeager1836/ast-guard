@@ -51,6 +51,38 @@ jobs:
           name: sarif-report-python-${{ matrix.python-version }}
           path: results.sarif
 
+  action:
+    name: Composite action (baseline round trip)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Record a baseline of the deliberately vulnerable example
+        uses: ./
+        with:
+          target: examples
+          output: baseline.sarif
+          fail-on: NEVER
+
+      - name: Same scan with the baseline must pass at fail-on LOW
+        uses: ./
+        with:
+          target: examples
+          output: after.sarif
+          fail-on: LOW
+          baseline: baseline.sarif
+
+      - name: Check the baseline hid every finding
+        run: |
+          python - <<'PY'
+          import json
+          before = json.load(open("baseline.sarif"))["runs"][0]["results"]
+          after = json.load(open("after.sarif"))["runs"][0]["results"]
+          assert before, "examples/ should produce findings"
+          assert after == [], after
+          print(f"{len(before)} findings baselined")
+          PY
+
   package:
     name: Build & check package
     runs-on: ubuntu-latest

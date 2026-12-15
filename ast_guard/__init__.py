@@ -6,5 +6,5 @@ security vulnerabilities (SQLi, Command Injection, Insecure Deserialization,
 Weak Cryptography, etc.) with zero runtime dependencies.
 """
 
-__version__ = "0.1.0"
+__version__ = "0.2.0"
 __author__ = "Nithishvelan M (ErenYeager1836)"

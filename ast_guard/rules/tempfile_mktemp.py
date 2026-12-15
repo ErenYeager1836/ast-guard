@@ -42,7 +42,7 @@ class InsecureTempfileRule(BaseRule):
         if not isinstance(node, ast.Call):
             return []
 
-        call_name = self.get_call_name(node)
+        call_name = self.resolve_call_name(node, context)
         if call_name in {"tempfile.mktemp", "mktemp"}:
             return [
                 self.create_finding(

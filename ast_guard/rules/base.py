@@ -110,6 +110,14 @@ class BaseRule(ABC):
             return ".".join(parts)
         return None
 
+    def resolve_call_name(self, node: ast.Call, context: RuleContext) -> Optional[str]:
+        """
+        Qualified name of the called function with the file's imports applied,
+        so `sp.run`, `run` (from `from subprocess import run`) and
+        `subprocess.run` all come back as `subprocess.run`.
+        """
+        return context.resolve_name(self.get_call_name(node))
+
     @staticmethod
     def is_string_formatting(node: ast.AST) -> bool:
         """
