@@ -56,7 +56,7 @@ class SQLInjectionRule(BaseRule):
         if not isinstance(node, ast.Call):
             return []
 
-        call_name = self.get_call_name(node)
+        call_name = self.resolve_call_name(node, context)
         if not call_name:
             return []
 

@@ -8,11 +8,12 @@ inline suppression evaluation, and result aggregation.
 from __future__ import annotations
 
 import ast
+import hashlib
 import os
 import time
 from collections import defaultdict
 from pathlib import Path
-from typing import Dict, List, Optional, Sequence, Set, Type
+from typing import Dict, Iterable, List, Optional, Sequence, Set, Tuple, Type
 
 from ast_guard.context import RuleContext
 from ast_guard.models import Finding, ScanError, ScanResult, Severity
@@ -79,10 +80,12 @@ class ScannerEngine:
         min_severity: Severity = Severity.LOW,
         custom_ignored_dirs: Optional[Set[str]] = None,
         include_tests: bool = False,
+        baseline: Optional[Iterable[str]] = None,
     ):
         self.registry = registry or get_default_registry()
         self.min_severity = min_severity
         self.include_tests = include_tests
+        self.baseline: Set[str] = set(baseline or ())
         self.custom_ignored_dirs = set(custom_ignored_dirs) if custom_ignored_dirs else set()
         self.ignored_dirs = set(self.DEFAULT_IGNORED_DIRS)
         if custom_ignored_dirs:
@@ -112,7 +115,7 @@ class ScannerEngine:
         target_display = str(paths[0]) if len(paths) == 1 else f"{len(paths)} targets"
         result = ScanResult(target_path=target_display)
 
-        collected_files: List[Path] = []
+        collected_files: List[Tuple[Path, Path]] = []
         for p in paths:
             if not p.exists():
                 result.errors.append(
@@ -120,14 +123,18 @@ class ScannerEngine:
                 )
                 result.files_skipped += 1
                 continue
-            collected_files.extend(self._collect_files(p, result))
+            # Fingerprints use paths relative to the scanned directory (or a
+            # single file's parent), the same base the SARIF output uses, so
+            # they do not depend on where the repository is checked out.
+            root = p if p.is_dir() else p.parent
+            collected_files.extend((f, root) for f in self._collect_files(p, result))
 
         # Deduplicate while preserving discovery order
         seen: Set[Path] = set()
-        for file_path in collected_files:
+        for file_path, root in collected_files:
             if file_path not in seen:
                 seen.add(file_path)
-                self._scan_single_file(file_path, result)
+                self._scan_single_file(file_path, result, root)
 
         result.duration_seconds = time.perf_counter() - start_time
         return result
@@ -178,7 +185,24 @@ class ScannerEngine:
 
         return collected
 
-    def _scan_single_file(self, file_path: Path, result: ScanResult) -> None:
+    @staticmethod
+    def _assign_fingerprints(findings: List[Finding], rel_path: str, lines: List[str]) -> None:
+        """
+        Give each finding a fingerprint built from the file path, the rule and
+        the whitespace-normalised text of the flagged line, plus an occurrence
+        counter for identical lines. Line numbers are deliberately left out so
+        that adding code above a finding does not make it look new.
+        """
+        seen: Dict[Tuple[str, str], int] = {}
+        for f in findings:
+            idx = f.location.line_number - 1
+            text = " ".join(lines[idx].split()) if 0 <= idx < len(lines) else ""
+            n = seen.get((f.rule_id, text), 0)
+            seen[(f.rule_id, text)] = n + 1
+            digest = hashlib.sha256(f"{rel_path}\0{f.rule_id}\0{text}\0{n}".encode("utf-8"))
+            f.fingerprint = digest.hexdigest()[:16]
+
+    def _scan_single_file(self, file_path: Path, result: ScanResult, root: Optional[Path] = None) -> None:
         """
         Reads, tokenizes, and parses an individual Python file into an AST.
         """
@@ -215,11 +239,22 @@ class ScannerEngine:
         visitor = ASTScannerVisitor(self.rules_by_type, context)
         visitor.visit(tree)
 
-        # Filter suppressed and below-threshold findings
+        try:
+            rel_path = file_path.relative_to(root).as_posix() if root else file_path.name
+        except ValueError:
+            rel_path = file_path.as_posix()
+        visitor.raw_findings.sort(key=lambda f: (f.location.line_number, f.location.col_offset, f.rule_id))
+        self._assign_fingerprints(visitor.raw_findings, rel_path, lines)
+
+        # Filter suppressed, baselined and below-threshold findings
         for finding in visitor.raw_findings:
             line_no = finding.location.line_number
             if context.is_suppressed(line_no, finding.rule_id):
                 result.suppressed_count += 1
+                continue
+
+            if finding.fingerprint in self.baseline:
+                result.baselined_count += 1
                 continue
 
             if finding.severity >= self.min_severity:

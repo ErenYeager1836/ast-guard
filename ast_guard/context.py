@@ -7,10 +7,49 @@ Stores the source lines, file metadata, and extracted inline suppression comment
 
 from __future__ import annotations
 
+import ast
 import io
 import tokenize
 from pathlib import Path
 from typing import Any, Dict, Optional, Set
+
+
+def collect_imports(tree: Optional[ast.AST]) -> Dict[str, str]:
+    """
+    Map every name an import statement binds in the file to the fully
+    qualified name it refers to:
+
+        import subprocess as sp        ->  {"sp": "subprocess"}
+        import os.path                 ->  {"os": "os"}
+        from os import system as run   ->  {"run": "os.system"}
+        from builtins import eval      ->  {"eval": "eval"}
+
+    Imports anywhere in the file count (module level, inside functions, in
+    try/except fallbacks). That is a deliberate over-approximation: a name
+    bound by an import in one function and by something else in another is
+    resolved as the import everywhere. Relative imports refer to the
+    project's own modules and are left unresolved.
+    """
+    names: Dict[str, str] = {}
+    if tree is None:
+        return names
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            for alias in node.names:
+                if alias.asname:
+                    names[alias.asname] = alias.name
+                else:
+                    top = alias.name.split(".", 1)[0]
+                    names[top] = top
+        elif isinstance(node, ast.ImportFrom) and node.level == 0 and node.module:
+            for alias in node.names:
+                if alias.name == "*":
+                    continue
+                qualified = f"{node.module}.{alias.name}"
+                if node.module == "builtins":
+                    qualified = alias.name
+                names[alias.asname or alias.name] = qualified
+    return names
 
 
 class RuleContext:
@@ -23,6 +62,7 @@ class RuleContext:
         self.source_code = source_code
         self.source_lines = source_code.splitlines()
         self.tree = tree
+        self.imports: Dict[str, str] = collect_imports(tree)
         self.suppressions: Dict[int, Set[str]] = self._parse_suppressions(source_code)
 
     def _parse_suppressions(self, source: str) -> Dict[int, Set[str]]:
@@ -69,6 +109,21 @@ class RuleContext:
             pass
 
         return suppressions
+
+    def resolve_name(self, dotted: Optional[str]) -> Optional[str]:
+        """
+        Rewrite a dotted name so its first component is the module it was
+        imported from: with `import subprocess as sp`, `sp.run` becomes
+        `subprocess.run`; with `from os import system`, `system` becomes
+        `os.system`. Names that no import binds are returned unchanged.
+        """
+        if not dotted:
+            return dotted
+        head, sep, rest = dotted.partition(".")
+        target = self.imports.get(head)
+        if target is None:
+            return dotted
+        return f"{target}{sep}{rest}"
 
     def is_suppressed(self, line: int, rule_id: str) -> bool:
         """

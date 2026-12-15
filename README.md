@@ -32,8 +32,10 @@ Most beginner security linters rely on regular expressions (`regex`), which suff
 - **Single-Pass Node Dispatch**: Dispatches AST nodes directly to registered rules based on Python node types (`ast.Call`, `ast.Assign`), traversing the syntax tree in a single pass.
 - **Architecture Decision Record**: [ADR 0001: AST Visitor vs. Regex Pattern Matching](docs/adr/0001-ast-visitor-vs-regex-sast.md).
 - **OWASP Top 10 & CWE Mapping**: Detects SQL injection, command injection, insecure deserialization, broken crypto, dynamic code execution, TOCTOU race conditions, debug misconfigurations, and hardcoded credentials.
+- **Import-Aware Call Resolution**: `import subprocess as sp`, `from os import system`, `from pickle import loads as l` and friends are resolved to the real API before rules match, so aliased calls are caught and look-alikes (`from re import compile`, `from json import loads`) are not.
+- **Baselines for Gradual Adoption**: `--baseline report.sarif` hides findings that already existed and fails CI only on new ones. Fingerprints ignore line numbers, so moving code does not resurface old findings.
 - **Intra-Procedural Variable Inspection**: Traces local variable assignments (e.g. `query = f"SELECT..."; cursor.execute(query)`) rather than naive direct call checks.
-- **OASIS SARIF 2.1.0 Output**: Exports directly into the standard Static Analysis Results Interchange Format for native GitHub Security tab / Code Scanning alerts.
+- **OASIS SARIF 2.1.0 Output**: Exports directly into the standard Static Analysis Results Interchange Format for native GitHub Security tab / Code Scanning alerts, with `security-severity` scores (so GitHub labels alerts critical/high/medium/low) and stable `partialFingerprints` (so GitHub and [sarif-triage](https://github.com/ErenYeager1836/sarif-triage) track an alert across commits).
 - **Developer-Friendly Suppressions**: Supports `# nosec` and `# ast-guard: ignore[RULE_ID]` inline comments via lexical tokenization.
 - **CI/CD Quality Gates**: Configurable failure thresholds (`--fail-on HIGH`, `--fail-on MEDIUM`, or `--fail-on NEVER`).
 
@@ -182,13 +184,23 @@ python -m ast_guard src/ --severity MEDIUM
 python -m ast_guard src/ --fail-on NEVER
 ```
 
-### 5. Disable Specific Rules or Ignore Directories
+### 5. Adopt on an Existing Codebase with a Baseline
+```bash
+# Once: record today's findings and commit the file
+python -m ast_guard src/ --sarif .ast-guard-baseline.sarif --fail-on NEVER
+
+# In CI: only findings that are not in the baseline are reported and can fail the build
+python -m ast_guard src/ --baseline .ast-guard-baseline.sarif --fail-on HIGH
+```
+A baseline can be any earlier SARIF or JSON report from ast-guard. Findings match by fingerprint: rule, file path, the flagged line's text (whitespace-normalised) and an occurrence counter, but not the line number.
+
+### 6. Disable Specific Rules or Ignore Directories
 ```bash
 # Disable MD5/SHA1 rule (AG-104) and ignore legacy migrations directory
 python -m ast_guard src/ --disable-rule AG-104 --ignore-dir migrations
 ```
 
-### 6. View All Rules
+### 7. View All Rules
 ```bash
 python -m ast_guard --list-rules
 ```
@@ -329,13 +341,15 @@ repos:
 
 ## Testing
 
-Run the full automated test suite (56 unit and integration tests):
+Run the full automated test suite (65 unit and integration tests):
 
 ```bash
 python -m unittest discover -s tests -v
 ```
 
-All 56 tests execute in under 1 second without external network calls or dependencies.
+All tests run in under a second without network access.
+
+`tests/corpus/` is a labelled corpus: each line that must be reported carries an `# expect: AG-xxx` marker, and `tests/test_corpus.py` fails on any missed line (false negative) or any extra finding (false positive). It covers direct calls, aliased imports and look-alike APIs. On this corpus 0.1.0 caught 9 of 18 marked lines and raised 1 false positive (`from re import compile` reported as `eval`-style code execution); 0.2.0 catches 18 of 18 with none. On scrapy (see below) both versions report the same 13 production findings.
 
 ---
 

@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import List, Optional
 
 from ast_guard import __version__
+from ast_guard.baseline import BaselineError, load_baseline
 from ast_guard.engine import ScannerEngine
 from ast_guard.formatters import format_console, format_json, format_sarif
 from ast_guard.models import Severity
@@ -111,6 +112,13 @@ Examples:
     )
 
     parser.add_argument(
+        "--baseline",
+        metavar="FILE",
+        help="Earlier SARIF or JSON report; findings already in it are not reported "
+        "and do not fail the run. Lets CI gate on new findings only.",
+    )
+
+    parser.add_argument(
         "--no-color",
         action="store_true",
         help="Disable ANSI color codes in console output.",
@@ -160,12 +168,21 @@ def main(argv: Optional[List[str]] = None) -> int:
     min_severity = Severity(args.severity)
     registry = get_default_registry()
 
+    baseline = None
+    if args.baseline:
+        try:
+            baseline = load_baseline(args.baseline)
+        except BaselineError as e:
+            print(f"ast-guard: error: {e}", file=sys.stderr)
+            return 2
+
     engine = ScannerEngine(
         registry=registry,
         disabled_rules=args.disabled_rules,
         min_severity=min_severity,
         custom_ignored_dirs=set(args.custom_ignored_dirs or []),
         include_tests=args.include_tests,
+        baseline=baseline,
     )
 
     targets = args.targets if args.targets else ["."]

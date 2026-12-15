@@ -30,6 +30,10 @@ inputs:
     description: 'Space-separated list of rule IDs to disable (e.g. "AG-101 AG-104")'
     required: false
     default: ''
+  baseline:
+    description: 'Earlier SARIF or JSON report; findings already in it are not reported and do not fail the run'
+    required: false
+    default: ''
 
 runs:
   using: 'composite'
@@ -47,12 +51,24 @@ runs:
 
     - name: Execute ast-guard scan
       shell: bash
+      # Inputs reach the script only through environment variables, never by
+      # ${{ }} interpolation into the script text, so a value containing
+      # quotes or $(...) cannot inject shell commands.
+      env:
+        AG_TARGET: ${{ inputs.target }}
+        AG_FORMAT: ${{ inputs.format }}
+        AG_OUTPUT: ${{ inputs.output }}
+        AG_SEVERITY: ${{ inputs.severity }}
+        AG_FAIL_ON: ${{ inputs.fail-on }}
+        AG_DISABLE: ${{ inputs.disable-rules }}
+        AG_BASELINE: ${{ inputs.baseline }}
       run: |
-        ARGS="--format ${{ inputs.format }} --output ${{ inputs.output }} --severity ${{ inputs.severity }} --fail-on ${{ inputs.fail-on }}"
-        if [ -n "${{ inputs.disable-rules }}" ]; then
-          for r in ${{ inputs.disable-rules }}; do
-            ARGS="$ARGS --disable-rule $r"
-          done
+        args=(--format "$AG_FORMAT" --output "$AG_OUTPUT" --severity "$AG_SEVERITY" --fail-on "$AG_FAIL_ON")
+        for r in $AG_DISABLE; do
+          args+=(--disable-rule "$r")
+        done
+        if [ -n "$AG_BASELINE" ]; then
+          args+=(--baseline "$AG_BASELINE")
         fi
-        echo "Running: ast-guard ${{ inputs.target }} $ARGS"
-        ast-guard "${{ inputs.target }}" $ARGS
+        echo "Running: ast-guard $AG_TARGET ${args[*]}"
+        ast-guard "$AG_TARGET" "${args[@]}"
